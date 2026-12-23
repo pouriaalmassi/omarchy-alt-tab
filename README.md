@@ -15,8 +15,8 @@ shots above are the stock Tokyo Night and macOS Light, untouched.
 - **Release Alt to switch** — hold Alt and cycle with Tab; releasing Alt
   focuses the selection. A quick tap switches to the previous window without
   the switcher ever appearing.
-- **Type to filter** — just start typing while the switcher is open; it
-  latches into sticky mode (Enter focuses, Escape cancels).
+- **Quit from the switcher** — `Q` closes the selected window and the
+  switcher stays open, like macOS.
 - **Theme-native** — the palette maps live onto your active Omarchy theme
   (background / foreground / accent / muted from `colors.toml`). Light and
   dark themes both work; nothing is hard-coded. The card also follows
@@ -197,16 +197,16 @@ bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.al
 |---|---|
 | `Alt+Tab` / `Tab` / `→` / `↓` / `` ` `` | next window |
 | `Alt+Shift+Tab` / `⇧Tab` / `←` / `↑` | previous window |
-| release `Alt` | focus selection (unless you typed a filter) |
-| type text | filter windows; switcher stays open |
+| release `Alt` | focus selection |
 | `1`–`9` | focus the n-th row on screen directly (`bare` variant) |
 | `↵` | focus selection |
 | move the mouse / click | select / focus the window under the pointer |
+| `Q` (modifier still held) | close the selected window; the switcher stays open. With `"modifier": "none"` it takes `Super+Q` |
 | `Esc` / click outside | cancel |
 
 Icons shrink to keep every window on one line. When they no longer fit (or
 past 20 windows) the strip pages along as you cycle, and shows your position
-in the full list next to the title. The `bare` list shows up to 20 rows. Typing a filter is the quick way to reach a window far down the list.
+in the full list next to the title. The `bare` list shows up to 20 rows.
 
 ## Options
 
@@ -250,6 +250,10 @@ focused surface as an ordinary key event.
   plugin's service keeps from the compositor's `activewindowv2` events,
   seeded from the compositor's own focus history for windows it has not
   seen focused yet.
+- Shortcuts: while the switcher is open it inhibits the compositor's other
+  shortcuts (the standard Wayland protocol for it), so `Super+Q` acts on the
+  selected window rather than the one behind the card. They are back the
+  moment it closes.
 - Focusing: a Hyprland `focuswindow` dispatch. Both classic and Lua-config
   Hyprland dispatch syntax are supported (the shell reports which one is
   in use).

@@ -13,8 +13,7 @@ import "WindowModel.js" as WindowModel
 //   bind = ALT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"next"}'
 //   bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"prev"}'
 // Repeated summons cycle the selection; releasing Alt focuses the selected
-// window. Typing latches the switcher into sticky mode (filter; Enter/Escape
-// only). Payload options: dir ("next"/"prev"), variant ("two-line"/"bare").
+// window, Q closes it. Payload options: dir ("next"/"prev"), variant ("two-line"/"bare").
 //
 // The window list is the shell's own Hyprland model (Hyprland.toplevels):
 // no subprocess, no JSON to parse, nothing to buffer. Each window
@@ -42,19 +41,14 @@ Item {
   readonly property int maxWindows: 256 // windows kept from the compositor's model, MRU first
   readonly property int maxRows: 20     // windows on screen at once; the list pages beyond that
   readonly property int maxField: 256   // characters of title / class kept per window
-  readonly property int maxFilter: 128  // characters of typed filter
 
   // ── State ──────────────────────────────────────────────────────────
   property string variant: "two-line" // or "bare"
   property string mode: "all"         // "sameclass" (Cmd+` style) / "sameworkspace"
-  property string refClass: ""        // class the sameclass filter locked onto
   property var windows: []            // MRU-ordered rows (WindowModel.rowFor)
-  property var visibleWindows: []     // rows matching the filter
   property int viewStart: 0           // first row of the page on screen
-  readonly property var visibleRows: visibleWindows.slice(viewStart, viewStart + pageSize)
-  property string filterText: ""
+  readonly property var visibleRows: windows.slice(viewStart, viewStart + pageSize)
   property int selectedIndex: 0
-  property bool sticky: false         // typing latched: only Enter/Escape close
   property bool revealed: false       // show-delay gate: a quick tap never renders
   property bool holdOpen: false       // demo/debug: stay open, ignore Alt release
   property string modifier: "alt"     // key whose release commits: "alt", "super"
@@ -62,8 +56,7 @@ Item {
 
   // ── Strip geometry ─────────────────────────────────────────────────
   // Like macOS, tiles shrink to keep every window on one line, down to
-  // minTile; past that the strip pages. Sized from the unfiltered list, so
-  // typing a filter doesn't resize the icons.
+  // minTile; past that the strip pages.
   readonly property bool strip: variant === "two-line"
   readonly property int maxTile: 136
   readonly property int minTile: 84
@@ -127,10 +120,7 @@ Item {
       // through alt-tab.json's "modifier").
       modifier = (payload.modifier === "super" || payload.modifier === "none")
         ? payload.modifier : "alt"
-      refClass = ""
-      sticky = false
       revealed = false
-      filterText = ""
       selectedIndex = 0
       viewStart = 0
       pointerAt = null
@@ -179,7 +169,6 @@ Item {
     // window (MRU[0]), like macOS Cmd+`.
     if (mode !== "all" && list.length > 0) {
       var ref = list[0]
-      refClass = ref.class
       list = list.filter(function (w) {
         return mode === "sameclass"
           ? w.class === ref.class
@@ -187,18 +176,6 @@ Item {
       })
     }
     windows = list
-    applyFilter()
-  }
-
-  function applyFilter() {
-    var needle = filterText.toLowerCase()
-    var list = []
-    for (var i = 0; i < windows.length; i++) {
-      var w = windows[i]
-      var haystack = (w.title + " " + w.class).toLowerCase()
-      if (needle === "" || haystack.indexOf(needle) >= 0) list.push(w)
-    }
-    visibleWindows = list
     select(selectedIndex < list.length ? selectedIndex : 0)
   }
 
@@ -208,7 +185,7 @@ Item {
     var start = viewStart
     if (index < start) start = index
     else if (index >= start + pageSize) start = index - pageSize + 1
-    start = Math.min(start, visibleWindows.length - pageSize)
+    start = Math.min(start, windows.length - pageSize)
     viewStart = Math.max(0, start)
   }
 
@@ -226,8 +203,8 @@ Item {
   }
 
   function cycle(dir) {
-    if (visibleWindows.length === 0) return
-    select((selectedIndex + dir + visibleWindows.length) % visibleWindows.length)
+    if (windows.length === 0) return
+    select((selectedIndex + dir + windows.length) % windows.length)
   }
 
   // ── Activation ─────────────────────────────────────────────────────
@@ -249,7 +226,7 @@ Item {
   }
 
   function activate() {
-    var target = visibleWindows[selectedIndex]
+    var target = windows[selectedIndex]
     dismiss()
     if (!target) return
     // Hyprland restores keyboard focus when an exclusive-focus layer
@@ -273,6 +250,41 @@ Item {
       if (addr === "" || root.focusRetries >= 3) { stop(); root.pendingFocusAddress = ""; return }
       root.focusRetries++
       root.dispatchFocus(addr)
+    }
+  }
+
+  // Super+Q: ask the selected window to close and stay open, like Q in the
+  // macOS switcher. The window leaves the list only when the compositor says
+  // it is gone (windowClosed): an app may ask about unsaved work first.
+  function closeSelected() {
+    var target = windows[selectedIndex]
+    // Never close something the user cannot see selected yet.
+    if (!revealed) { revealTimer.stop(); revealed = true; return }
+    if (!target || !WindowModel.isAddress(target.address)) return
+    if (luaDispatchMode)
+      Hyprland.dispatch('hl.dsp.window.close({ window = "address:0x' + target.address + '" })')
+    else
+      Hyprland.dispatch("closewindow address:0x" + target.address)
+  }
+
+  function windowClosed(address) {
+    var left = windows.filter(function (w) { return w.address !== address })
+    if (left.length === windows.length) return
+    if (left.length === 0) { dismiss(); return }
+    // Keep the same window selected; if it is the one that closed, its
+    // right-hand neighbour takes over (or the new last one).
+    var at = windows.findIndex(function (w) { return w.address === address })
+    var index = selectedIndex
+    if (at >= 0 && at < index) index--
+    windows = left
+    select(Math.max(0, Math.min(index, windows.length - 1)))
+  }
+
+  Connections {
+    target: Hyprland
+    enabled: root.opened
+    function onRawEvent(event) {
+      if (event.name === "closewindow") root.windowClosed(String(event.data))
     }
   }
 
@@ -375,6 +387,14 @@ Item {
     WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
+    // Compositor binds run before any surface sees the key, so Super+Q would
+    // close the window behind the switcher. While it is open, keys come here
+    // instead; the switcher's own binds opt out (apply-binds.sh).
+    ShortcutInhibitor {
+      window: panel
+      enabled: root.opened
+    }
+
     MouseArea { anchors.fill: parent; onClicked: root.dismiss() }
 
     Rectangle {
@@ -394,100 +414,11 @@ Item {
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
-
       Column {
         id: content
         x: 1
         y: 1
         width: card.cardWidth - 2
-
-        // ── Prompt: ❯ caret + filter + count ──
-        // The strip shows it only once something has been typed.
-        Item {
-          visible: !root.strip || root.sticky
-          width: parent.width
-          height: promptGlyph.height + (root.variant === "bare" ? 24 : 30)
-
-          Text {
-            textFormat: Text.PlainText
-            id: promptGlyph
-            anchors.verticalCenter: parent.verticalCenter
-            x: root.variant === "bare" ? 16 : 18
-            text: "❯"
-            color: root.themeAccent
-            font.family: root.fontFamily
-            font.pixelSize: 13
-            font.weight: Font.Bold
-          }
-
-          // The filter "input": typed text with the caret at the insertion
-          // point, and the placeholder as a separate layer that never moves
-          // the caret.
-          Item {
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: promptGlyph.right
-            anchors.leftMargin: 10
-            anchors.right: parent.right
-            anchors.rightMargin: root.variant === "two-line" ? 70 : 16
-            height: Math.max(typedText.implicitHeight, 15)
-            clip: true
-
-            Text {
-              textFormat: Text.PlainText
-              id: typedText
-              anchors.verticalCenter: parent.verticalCenter
-              text: root.filterText
-              color: root.themeFg
-              font.family: root.fontFamily
-              font.pixelSize: 13
-            }
-            Text { // placeholder, offset past the resting caret
-              textFormat: Text.PlainText
-              visible: root.filterText === ""
-              anchors.verticalCenter: parent.verticalCenter
-              x: 4
-              text: root.mode === "sameclass" && root.refClass !== ""
-                ? "filter " + root.appDisplayName(root.refClass).toLowerCase() + " windows"
-                : root.mode === "sameworkspace" ? "filter workspace windows"
-                : "filter windows"
-              color: root.dim2
-              font.family: root.fontFamily
-              font.pixelSize: 13
-            }
-            Rectangle { // caret
-              x: root.filterText === "" ? 0 : typedText.contentWidth + 2
-              width: 1
-              height: 15
-              anchors.verticalCenter: parent.verticalCenter
-              color: root.themeAccent
-              SequentialAnimation on opacity {
-                running: root.opened && root.revealed
-                loops: Animation.Infinite
-                NumberAnimation { to: 0; duration: 530 }
-                NumberAnimation { to: 1; duration: 530 }
-              }
-            }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            visible: root.variant === "two-line"
-            anchors.right: parent.right
-            anchors.rightMargin: 18
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.visibleWindows.length + "/" + root.windows.length
-            color: root.dim2
-            font.family: root.fontFamily
-            font.pixelSize: 11
-          }
-
-          Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: root.line
-          }
-        }
 
         // ── List: one page of rows around the selection ──
         Item { visible: !root.strip; width: 1; height: 5 }
@@ -661,12 +592,12 @@ Item {
             width: parent.width - 2 * x
             horizontalAlignment: Text.AlignHCenter
             text: {
-              var w = root.visibleWindows[root.selectedIndex]
-              if (!w) return "no matching windows"
+              var w = root.windows[root.selectedIndex]
+              if (!w) return "no windows"
               var title = root.rowTitle(w) || root.appDisplayName(w.class)
               // Paged: say where in the full list the selection is.
-              return root.visibleWindows.length > root.pageSize
-                ? (root.selectedIndex + 1) + "/" + root.visibleWindows.length + "  " + title
+              return root.windows.length > root.pageSize
+                ? (root.selectedIndex + 1) + "/" + root.windows.length + "  " + title
                 : title
             }
             color: root.dimLabel
@@ -688,6 +619,11 @@ Item {
           root.dismiss()
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
           root.activate()
+        } else if (event.key === Qt.Key_Q
+            && (root.modifier !== "none" || (event.modifiers & Qt.MetaModifier))) {
+          // Opened by a held modifier, Q alone decides: the modifier state
+          // on the event is not reliable right after the surface takes focus.
+          if (!event.isAutoRepeat) root.closeSelected()
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Down
             || event.key === Qt.Key_Right
             || event.key === Qt.Key_QuoteLeft) {
@@ -695,12 +631,7 @@ Item {
         } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Up
             || event.key === Qt.Key_Left) {
           root.cycle(-1)
-        } else if (event.key === Qt.Key_Backspace) {
-          if (root.filterText.length > 0) {
-            root.filterText = root.filterText.slice(0, -1)
-            root.applyFilter()
-          }
-        } else if (root.variant === "bare" && !root.sticky
+        } else if (root.variant === "bare"
             && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
           // bare: alt+<n> activates the n-th row on screen directly
           var idx = event.key - Qt.Key_1
@@ -708,31 +639,18 @@ Item {
             root.select(root.viewStart + idx)
             root.activate()
           }
-        } else {
-          // Printable characters go into the filter. With Alt held Qt may
-          // leave event.text empty for letters, so fall back to the key code.
-          var ch = event.text
-          if ((!ch || ch.charCodeAt(0) < 32) && event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
-            ch = String.fromCharCode(97 + (event.key - Qt.Key_A))
-          if (ch && ch.length === 1 && ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127) {
-            if (root.filterText.length < root.maxFilter) root.filterText += ch
-            root.sticky = true
-            root.applyFilter()
-          } else {
-            return
-          }
         }
+        // Every other key is swallowed: nothing leaks to the window behind.
         event.accepted = true
       }
 
       // Alt release: this surface holds exclusive keyboard focus, so the
       // compositor delivers the release here — the primary activation path.
-      // Typing latches sticky mode; then only Enter/Escape close.
       Keys.onReleased: function (event) {
         var isModifier = root.modifier === "super"
           ? (event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R || event.key === Qt.Key_Meta)
           : event.key === Qt.Key_Alt
-        if (isModifier && !root.sticky && root.autoCommit) {
+        if (isModifier && root.autoCommit) {
           root.activate()
           event.accepted = true
         }

@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "author": "Lukasz Wojtaszek",
   "license": "MIT",
-  "description": "macOS-style Alt-Tab window switcher: MRU order, hold-and-cycle, type-to-filter, same-app and same-workspace modes. Follows your Omarchy theme; binds itself out of the box.",
+  "description": "macOS-style Alt-Tab window switcher: MRU order, hold-and-cycle, Q to close, same-app and same-workspace modes. Follows your Omarchy theme; binds itself out of the box.",
   "kinds": [
     "menu",
     "service"

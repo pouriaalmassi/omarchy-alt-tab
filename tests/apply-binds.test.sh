@@ -54,9 +54,9 @@ binds_foreign_super_tab="[$(bind_row 64 TAB 'Next workspace')]"
 binds_foreign_in_submap="[$(bind_row 8 TAB 'Resize thing' resize)]"
 binds_ours_super="[$(bind_row 64 TAB 'Alt-Tab Switcher: next'),$(bind_row 65 TAB 'Alt-Tab Switcher: prev'),$(bind_row 64 GRAVE 'Alt-Tab Switcher: same app'),$(bind_row 65 GRAVE 'Alt-Tab Switcher: same app prev'),$(bind_row 68 GRAVE 'Alt-Tab Switcher: this workspace'),$(bind_row 69 GRAVE 'Alt-Tab Switcher: this workspace prev')]"
 
-lua_bind() { printf "eval\to.bind(\"%s\", \"%s\", [[%s '%s']])\n" "$1" "$2" "$summon" "$3"; }
+lua_bind() { printf "eval\to.bind(\"%s\", \"%s\", [[%s '%s']], { dont_inhibit = true })\n" "$1" "$2" "$summon" "$3"; }
 lua_unbind() { printf 'eval\thl.unbind("%s")\n' "$1"; }
-classic_bind() { printf "keyword\tbindd\t%s,%s,exec,%s '%s'\n" "$1" "$2" "$summon" "$3"; }
+classic_bind() { printf "keyword\tbinddp\t%s,%s,exec,%s '%s'\n" "$1" "$2" "$summon" "$3"; }
 classic_unbind() { printf 'keyword\tunbind\t%s\n' "$1"; }
 
 # ── harness ─────────────────────────────────────────────────────────

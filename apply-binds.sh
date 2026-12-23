@@ -229,19 +229,21 @@ register() { # $1=bind|takeover $2=combo $3=description $4=payload
   [[ $desc =~ $RE_DESC ]] || die "internal error: description failed the allowlist"
   [[ $payload =~ $RE_PAYLOAD ]] || die "internal error: payload failed the allowlist"
 
+  # The open switcher inhibits compositor binds (so Super+Q reaches it);
+  # dont_inhibit / the p flag keeps these ones working, to cycle.
   if (( lua )); then
     if [[ $action == takeover ]]; then
       out=$(hypr_apply eval "hl.unbind(\"$combo\")") || out=""
       [[ $out == ok* ]] || log "could not unbind $combo first: ${out:-no reply from hyprctl}"
     fi
-    out=$(hypr_apply eval "o.bind(\"$combo\", \"$desc\", [[$SUMMON '$payload']])") || out=""
+    out=$(hypr_apply eval "o.bind(\"$combo\", \"$desc\", [[$SUMMON '$payload']], { dont_inhibit = true })") || out=""
   else
     classic=$(classic_combo "$combo")
     if [[ $action == takeover ]]; then
       out=$(hypr_apply keyword unbind "$classic") || out=""
       [[ $out == ok* ]] || log "could not unbind $combo first: ${out:-no reply from hyprctl}"
     fi
-    out=$(hypr_apply keyword bindd "$classic,$desc,exec,$SUMMON '$payload'") || out=""
+    out=$(hypr_apply keyword binddp "$classic,$desc,exec,$SUMMON '$payload'") || out=""
   fi
 
   if [[ $out == ok* ]]; then log "$action $combo -> $desc"
