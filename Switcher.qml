@@ -4,6 +4,7 @@ import Quickshell.Widgets
 import Quickshell.Hyprland
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "WindowModel.js" as WindowModel
 
 // macOS-style Alt-Tab window switcher, an Omarchy "menu" plugin.
@@ -21,8 +22,10 @@ import "WindowModel.js" as WindowModel
 // maxWindows of them are kept (WindowModel.js). MRU order comes from the
 // focus history Service.qml tracks off the compositor's events.
 //
-// Visuals follow the Omarchy design exploration "app switcher A":
-// "two-line" (default) and "bare" (jump numbers, alt+<n> activates directly).
+// Two looks: "two-line" (default) is a horizontal strip like the macOS
+// Cmd+Tab window, a large icon with the app name underneath and the selected
+// window's title below the strip; "bare" is a compact vertical list (jump
+// numbers, alt+<n> activates directly).
 // The palette is mapped live from the active Omarchy theme via the shell's
 // Color singleton; nothing is hard-coded.
 Item {
@@ -37,7 +40,7 @@ Item {
 
   // ── Bounds ─────────────────────────────────────────────────────────
   readonly property int maxWindows: 256 // windows kept from the compositor's model, MRU first
-  readonly property int maxRows: 20     // rows on screen at once; the list pages beyond that
+  readonly property int maxRows: 20     // windows on screen at once; the list pages beyond that
   readonly property int maxField: 256   // characters of title / class kept per window
   readonly property int maxFilter: 128  // characters of typed filter
 
@@ -48,7 +51,7 @@ Item {
   property var windows: []            // MRU-ordered rows (WindowModel.rowFor)
   property var visibleWindows: []     // rows matching the filter
   property int viewStart: 0           // first row of the page on screen
-  readonly property var visibleRows: visibleWindows.slice(viewStart, viewStart + maxRows)
+  readonly property var visibleRows: visibleWindows.slice(viewStart, viewStart + pageSize)
   property string filterText: ""
   property int selectedIndex: 0
   property bool sticky: false         // typing latched: only Enter/Escape close
@@ -56,6 +59,22 @@ Item {
   property bool holdOpen: false       // demo/debug: stay open, ignore Alt release
   property string modifier: "alt"     // key whose release commits: "alt", "super"
                                       // or "none" (picker: Enter/Escape only)
+
+  // ── Strip geometry ─────────────────────────────────────────────────
+  // Like macOS, tiles shrink to keep every window on one line, down to
+  // minTile; past that the strip pages. Sized from the unfiltered list, so
+  // typing a filter doesn't resize the icons.
+  readonly property bool strip: variant === "two-line"
+  readonly property int maxTile: 136
+  readonly property int minTile: 84
+  readonly property int stripPadding: 16
+  readonly property int stripSpace: Math.max(minTile,
+    Math.floor((panel.screen ? panel.screen.width : 1280) * 0.92) - 2 * stripPadding)
+  readonly property int pageSize: strip
+    ? Math.min(maxRows, Math.floor(stripSpace / minTile)) : maxRows
+  readonly property int stripTiles: Math.max(1, Math.min(windows.length, pageSize))
+  readonly property int tileSize: Math.min(maxTile, Math.floor(stripSpace / stripTiles))
+  onPageSizeChanged: select(selectedIndex)
 
   // Hyprland >= 0.56 in Lua-config mode rejects classic dispatcher syntax.
   readonly property bool luaDispatchMode: Hyprland.usingLua === true
@@ -71,15 +90,17 @@ Item {
   }
 
   // ── Palette: mapped from the active Omarchy theme ──────────────────
-  readonly property color themeBg: Color.background
-  readonly property color themeFg: Color.foreground
-  readonly property color themeAccent: Color.accent
+  readonly property color themeBg: Commons.Color.background
+  readonly property color themeFg: Commons.Color.foreground
+  readonly property color themeAccent: Commons.Color.accent
   readonly property bool isLight: themeBg.hslLightness > 0.5
   readonly property color panel: themeBg // opaque: nothing shows through the card
   readonly property color line: isLight ? Qt.darker(themeBg, 1.18) : Qt.lighter(themeBg, 1.7)
-  readonly property color dim: Color.muted
+  readonly property color dim: Commons.Color.muted
   readonly property color dim2: Qt.rgba(themeFg.r, themeFg.g, themeFg.b, 0.35)
   readonly property color selBg: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, isLight ? 0.10 : 0.13)
+  readonly property color stripSelBg: Qt.rgba(themeFg.r, themeFg.g, themeFg.b, isLight ? 0.12 : 0.16)
+  readonly property color dimLabel: Qt.rgba(themeFg.r, themeFg.g, themeFg.b, 0.7)
 
   readonly property string fontFamily: Qt.fontFamilies().indexOf("JetBrains Mono") >= 0
     ? "JetBrains Mono" : "JetBrainsMono Nerd Font"
@@ -112,6 +133,7 @@ Item {
       filterText = ""
       selectedIndex = 0
       viewStart = 0
+      pointerAt = null
       loadWindows()
       opened = true
       // MRU[0] is the focused window; the first step lands on the
@@ -185,9 +207,22 @@ Item {
     selectedIndex = index
     var start = viewStart
     if (index < start) start = index
-    else if (index >= start + maxRows) start = index - maxRows + 1
-    start = Math.min(start, visibleWindows.length - maxRows)
+    else if (index >= start + pageSize) start = index - pageSize + 1
+    start = Math.min(start, visibleWindows.length - pageSize)
     viewStart = Math.max(0, start)
+  }
+
+  // The selection follows the mouse, but only when it really moves: a
+  // pointer resting where the card appears, or under tiles that page along,
+  // must not take the selection away from the keyboard.
+  property var pointerAt: null // last pointer position seen, in window coordinates
+
+  function hover(area, mouse, index) {
+    var at = area.mapToItem(null, mouse.x, mouse.y)
+    var last = pointerAt
+    pointerAt = at
+    if (!last || (Math.abs(at.x - last.x) < 1 && Math.abs(at.y - last.y) < 1)) return
+    if (index !== selectedIndex) select(index)
   }
 
   function cycle(dir) {
@@ -345,7 +380,10 @@ Item {
     Rectangle {
       id: card
       visible: root.revealed
-      readonly property int cardWidth: root.variant === "bare" ? 560 : 600
+      readonly property int cardWidth: root.strip
+        ? Math.min(Math.max(360, root.stripTiles * root.tileSize + 2 * root.stripPadding),
+                   root.stripSpace + 2 * root.stripPadding)
+        : 560
       width: cardWidth
       height: content.height + 2
       anchors.centerIn: parent
@@ -364,7 +402,9 @@ Item {
         width: card.cardWidth - 2
 
         // ── Prompt: ❯ caret + filter + count ──
+        // The strip shows it only once something has been typed.
         Item {
+          visible: !root.strip || root.sticky
           width: parent.width
           height: promptGlyph.height + (root.variant === "bare" ? 24 : 30)
 
@@ -450,10 +490,10 @@ Item {
         }
 
         // ── List: one page of rows around the selection ──
-        Item { width: 1; height: root.variant === "bare" ? 5 : 8 }
+        Item { visible: !root.strip; width: 1; height: 5 }
 
         Repeater {
-          model: root.visibleRows
+          model: root.strip ? [] : root.visibleRows
 
           delegate: Rectangle {
             id: row
@@ -463,27 +503,18 @@ Item {
             readonly property bool selected: listIndex === root.selectedIndex
 
             width: content.width
-            height: root.variant === "bare" ? 30 : rowContent.height + 16
+            height: 30
             color: selected ? root.selBg : "transparent"
-
-            // 2px accent selection bar (two-line only, per the design)
-            Rectangle {
-              visible: root.variant === "two-line" && row.selected
-              width: 2
-              height: parent.height
-              color: root.themeAccent
-            }
 
             Row {
               id: rowContent
               anchors.verticalCenter: parent.verticalCenter
-              x: root.variant === "bare" ? 16 : 13
-              spacing: root.variant === "bare" ? 12 : 13
+              x: 16
+              spacing: 12
 
-              // bare: jump number
+              // jump number
               Text {
                 textFormat: Text.PlainText
-                visible: root.variant === "bare"
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.index + 1
                 color: row.selected ? root.themeAccent : root.dim2
@@ -492,54 +523,27 @@ Item {
                 font.weight: row.selected ? Font.Bold : Font.Normal
               }
 
-              // two-line: icon
-              IconImage {
-                visible: root.variant === "two-line"
+              Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
-                width: 26
-                height: 26
-                source: root.variant === "two-line" ? root.iconFor(row.modelData.class) : ""
+                text: root.appDisplayName(row.modelData.class)
+                color: root.themeFg
+                font.family: root.fontFamily
+                font.pixelSize: 13
+                font.weight: Font.Medium
               }
 
-              Column {
+              Text { // inline title
+                textFormat: Text.PlainText
+                visible: text !== ""
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
-
-                Row {
-                  spacing: 12
-                  Text {
-                    textFormat: Text.PlainText
-                    text: root.appDisplayName(row.modelData.class)
-                    color: root.themeFg
-                    font.family: root.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                  }
-                  Text { // bare: inline title
-                    textFormat: Text.PlainText
-                    visible: root.variant === "bare" && text !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.rowTitle(row.modelData)
-                    color: root.dim
-                    font.family: root.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.Light
-                    elide: Text.ElideRight
-                    width: Math.min(implicitWidth, content.width - 220)
-                  }
-                }
-
-                Text { // two-line: title on its own line
-                  textFormat: Text.PlainText
-                  visible: root.variant === "two-line" && text !== ""
-                  text: root.rowTitle(row.modelData)
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: 11
-                  font.weight: Font.Light
-                  elide: Text.ElideRight
-                  width: Math.min(implicitWidth, content.width - 120)
-                }
+                text: root.rowTitle(row.modelData)
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: 13
+                font.weight: Font.Light
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, content.width - 220)
               }
             }
 
@@ -548,7 +552,7 @@ Item {
               textFormat: Text.PlainText
               visible: root.multiWorkspace
               anchors.right: parent.right
-              anchors.rightMargin: root.variant === "bare" ? 16 : 18
+              anchors.rightMargin: 16
               anchors.verticalCenter: parent.verticalCenter
               text: row.modelData.workspaceId
               color: row.selected ? root.themeAccent : root.dim2
@@ -558,49 +562,117 @@ Item {
 
             MouseArea {
               anchors.fill: parent
+              hoverEnabled: true
+              onPositionChanged: function (mouse) { root.hover(this, mouse, row.listIndex) }
               onClicked: { root.select(row.listIndex); root.activate() }
             }
           }
         }
 
-        Item { width: 1; height: root.variant === "bare" ? 5 : 8 }
+        Item { visible: !root.strip; width: 1; height: 5 }
 
-        // ── Footer: key hints (two-line only) ──
+        // ── Strip: one page of tiles, large icon over app name ──
         Item {
-          visible: root.variant === "two-line"
+          visible: root.strip
           width: parent.width
-          height: 35
-
-          Rectangle { width: parent.width; height: 1; color: root.line }
+          height: root.tileSize + 24 + root.stripPadding
 
           Row {
-            anchors.verticalCenter: parent.verticalCenter
-            x: 18
-            spacing: 18
+            y: root.stripPadding
+            anchors.horizontalCenter: parent.horizontalCenter
 
             Repeater {
-              model: [["tab", "next"], ["⇧tab", "prev"], ["↵", "focus"], ["esc", "cancel"]]
-              delegate: Row {
+              model: root.strip ? root.visibleRows : []
+
+              delegate: Item {
+                id: tile
                 required property var modelData
-                spacing: 5
-                Text {
-                  textFormat: Text.PlainText
-                  text: parent.modelData[0]
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: 10
-                  font.weight: Font.Medium
+                required property int index
+                readonly property int listIndex: root.viewStart + index
+                readonly property bool selected: listIndex === root.selectedIndex
+
+                width: root.tileSize
+                height: root.tileSize + 24
+
+                Rectangle { // selection plate behind the icon
+                  id: plate
+                  x: 4
+                  width: parent.width - 8
+                  height: width
+                  radius: Style.cornerRadius
+                  color: tile.selected ? root.stripSelBg : "transparent"
+
+                  IconImage {
+                    anchors.centerIn: parent
+                    implicitSize: Math.round(plate.width * 0.76)
+                    source: root.iconFor(tile.modelData.class)
+                  }
+
+                  Text { // workspace number, only when it carries information
+                    textFormat: Text.PlainText
+                    visible: root.multiWorkspace
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.rightMargin: 7
+                    anchors.topMargin: 4
+                    text: tile.modelData.workspaceId
+                    color: tile.selected ? root.themeAccent : root.dim2
+                    font.family: root.fontFamily
+                    font.pixelSize: 11
+                  }
                 }
+
                 Text {
                   textFormat: Text.PlainText
-                  text: parent.modelData[1]
-                  color: root.dim2
+                  anchors.top: plate.bottom
+                  anchors.topMargin: 7
+                  x: 4
+                  width: parent.width - 8
+                  horizontalAlignment: Text.AlignHCenter
+                  text: root.appDisplayName(tile.modelData.class)
+                  color: tile.selected ? root.themeFg : root.dimLabel
                   font.family: root.fontFamily
-                  font.pixelSize: 10
-                  font.weight: Font.Light
+                  font.pixelSize: 12
+                  font.weight: tile.selected ? Font.Medium : Font.Normal
+                  elide: Text.ElideRight
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  onPositionChanged: function (mouse) { root.hover(this, mouse, tile.listIndex) }
+                  onClicked: { root.select(tile.listIndex); root.activate() }
                 }
               }
             }
+          }
+        }
+
+        // Title of the selected window: tells apart windows of one app.
+        Item {
+          visible: root.strip
+          width: parent.width
+          height: 38
+
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            x: root.stripPadding + 4
+            width: parent.width - 2 * x
+            horizontalAlignment: Text.AlignHCenter
+            text: {
+              var w = root.visibleWindows[root.selectedIndex]
+              if (!w) return "no matching windows"
+              var title = root.rowTitle(w) || root.appDisplayName(w.class)
+              // Paged: say where in the full list the selection is.
+              return root.visibleWindows.length > root.pageSize
+                ? (root.selectedIndex + 1) + "/" + root.visibleWindows.length + "  " + title
+                : title
+            }
+            color: root.dimLabel
+            font.family: root.fontFamily
+            font.pixelSize: 12
+            elide: Text.ElideRight
           }
         }
       }
@@ -617,9 +689,11 @@ Item {
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
           root.activate()
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Down
+            || event.key === Qt.Key_Right
             || event.key === Qt.Key_QuoteLeft) {
           root.cycle(1)
-        } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Up) {
+        } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Up
+            || event.key === Qt.Key_Left) {
           root.cycle(-1)
         } else if (event.key === Qt.Key_Backspace) {
           if (root.filterText.length > 0) {

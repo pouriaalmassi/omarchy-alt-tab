@@ -21,9 +21,10 @@ shots above are the stock Tokyo Night and macOS Light, untouched.
   (background / foreground / accent / muted from `colors.toml`). Light and
   dark themes both work; nothing is hard-coded. The card also follows
   Omarchy/Hyprland corner rounding, including square stock themes.
-- **Two looks** — `two-line` (default: app icon, window title on its own
-  line, key-hint footer) and `bare` (compact rows with `alt+<n>` jump
-  numbers that focus a window directly).
+- **Two looks** — `two-line` (default: a horizontal strip like the macOS
+  `Cmd+Tab` window, large icons with the app name underneath and the selected
+  window's title below) and `bare` (a compact vertical list with `alt+<n>`
+  jump numbers that focus a window directly).
 
 ## Install
 
@@ -194,17 +195,18 @@ bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.al
 
 | Key | Action |
 |---|---|
-| `Alt+Tab` / `Tab` / `↓` / `` ` `` | next window |
-| `Alt+Shift+Tab` / `⇧Tab` / `↑` | previous window |
+| `Alt+Tab` / `Tab` / `→` / `↓` / `` ` `` | next window |
+| `Alt+Shift+Tab` / `⇧Tab` / `←` / `↑` | previous window |
 | release `Alt` | focus selection (unless you typed a filter) |
 | type text | filter windows; switcher stays open |
 | `1`–`9` | focus the n-th row on screen directly (`bare` variant) |
 | `↵` | focus selection |
+| move the mouse / click | select / focus the window under the pointer |
 | `Esc` / click outside | cancel |
 
-The card shows up to 20 rows at a time; with more windows than that it
-pages along as you cycle, and the counter in the corner keeps the full
-tally. Typing a filter is the quick way to reach a window far down the list.
+Icons shrink to keep every window on one line. When they no longer fit (or
+past 20 windows) the strip pages along as you cycle, and shows your position
+in the full list next to the title. The `bare` list shows up to 20 rows. Typing a filter is the quick way to reach a window far down the list.
 
 ## Options
 
@@ -281,7 +283,7 @@ What the plugin treats as untrusted, and what it does about it:
   renders as `Text.PlainText`, so markup in a title is just characters. From
   each window the switcher copies exactly seven fields — address, class,
   title, workspace id, active flag and two ordering keys — clipped to 256
-  characters, keeps at most 256 windows and renders at most 20 rows. The
+  characters, keeps at most 256 windows and renders at most 20 of them. The
   class goes to the icon-theme lookup only if it is a plain icon name (no
   path, no URL). The address is checked against `^[0-9a-f]{1,16}$` right
   where it is spliced into the focus dispatch.
