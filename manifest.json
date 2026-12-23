@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.luwojtaszek.alt-tab",
-  "name": "Alt-Tab Switcher",
-  "version": "1.1.0",
-  "author": "Lukasz Wojtaszek",
+  "id": "io.github.pouriaalmassi.alt-tab",
+  "name": "Alt-Tab Strip",
+  "version": "2.0.0",
+  "author": "Pouria Almassi",
   "license": "MIT",
-  "description": "macOS-style Alt-Tab window switcher: MRU order, hold-and-cycle, Q to close, same-app and same-workspace modes. Follows your Omarchy theme; binds itself out of the box.",
+  "description": "macOS-style Alt-Tab window switcher: a horizontal strip of large icons, MRU order, hold-and-cycle, mouse selection, Q to close, same-app and same-workspace modes. Follows your Omarchy theme; binds itself out of the box.",
   "kinds": [
     "menu",
     "service"

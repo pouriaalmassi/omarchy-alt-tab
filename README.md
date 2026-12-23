@@ -1,4 +1,4 @@
-# Alt-Tab Switcher for Omarchy
+# Alt-Tab Strip for Omarchy
 
 A macOS-style Alt-Tab window switcher, running inside the Omarchy shell
 (`omarchy-shell`) as a plugin — no extra processes, no extra dependencies.
@@ -30,13 +30,13 @@ demo windows.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/luwojtaszek/omarchy-alt-tab.git --enable
+omarchy plugin add https://github.com/pouriaalmassi/omarchy-alt-tab.git --enable
 ```
 
 ## Update
 
 ```bash
-omarchy plugin update io.github.luwojtaszek.alt-tab
+omarchy plugin update io.github.pouriaalmassi.alt-tab
 ```
 
 The shell keeps the QML it has already loaded until it restarts, so follow
@@ -47,7 +47,7 @@ either way.
 ## Remove
 
 ```bash
-omarchy plugin remove io.github.luwojtaszek.alt-tab
+omarchy plugin remove io.github.pouriaalmassi.alt-tab
 ```
 
 Nothing is left behind. The plugin never writes to your Hyprland config:
@@ -58,7 +58,7 @@ create yourself — delete it if you made one. If you bound the switcher by
 hand in your own Hyprland config, remove those lines too.
 
 To keep the plugin but stop it from touching your keymap, disable it with
-`omarchy plugin disable io.github.luwojtaszek.alt-tab`, or set
+`omarchy plugin disable io.github.pouriaalmassi.alt-tab`, or set
 `{"autoBinds": false}` (see below).
 
 ## Keybindings
@@ -161,7 +161,7 @@ journalctl -t alt-tab-binds
 To see what the service would do without it touching anything:
 
 ```bash
-bash ~/.config/omarchy/plugins/io.github.luwojtaszek.alt-tab/apply-binds.sh --dry-run
+bash ~/.config/omarchy/plugins/io.github.pouriaalmassi.alt-tab/apply-binds.sh --dry-run
 ```
 
 The file itself has to be a regular file that you own, at most 64 KiB, and
@@ -180,16 +180,16 @@ config always wins over the defaults. Omarchy (Lua config):
 
 ```lua
 o.bind("ALT + TAB", "Window switcher",
-  "omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{\"dir\":\"next\"}'")
+  "omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{\"dir\":\"next\"}'")
 o.bind("ALT + SHIFT + TAB", "Window switcher (back)",
-  "omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{\"dir\":\"prev\"}'")
+  "omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{\"dir\":\"prev\"}'")
 ```
 
 Classic Hyprland config syntax:
 
 ```ini
-bind = ALT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"next"}'
-bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"prev"}'
+bind = ALT, Tab, exec, omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{"dir":"next"}'
+bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{"dir":"prev"}'
 ```
 
 ## Keys (while open)
@@ -228,13 +228,13 @@ the switcher; repeated summons just cycle.
 
 ```lua
 o.bind("ALT + GRAVE", "Same-app switcher",
-  "omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{\"dir\":\"next\",\"mode\":\"sameclass\"}'")
+  "omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{\"dir\":\"next\",\"mode\":\"sameclass\"}'")
 ```
 
 Example — the `bare` variant:
 
 ```
-omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"next","variant":"bare"}'
+omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{"dir":"next","variant":"bare"}'
 ```
 
 ## How it works, dependencies, privileges
@@ -315,6 +315,8 @@ drives the real script against a fake `hyprctl` with injection attempts,
 malformed files, symlinks, FIFOs, oversized inputs and a hung compositor;
 `node tests/window-model.test.js` covers the window-list logic.
 
-## License
+## License and credits
 
-MIT
+MIT, see [LICENSE](LICENSE). Based on
+[omarchy-alt-tab](https://github.com/luwojtaszek/omarchy-alt-tab) by Lukasz
+Wojtaszek; developed independently since version 2.0.0.

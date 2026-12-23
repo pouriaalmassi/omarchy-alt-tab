@@ -10,8 +10,8 @@ import "WindowModel.js" as WindowModel
 // macOS-style Alt-Tab window switcher, an Omarchy "menu" plugin.
 //
 // Summoned from a Hyprland bind while Alt is held:
-//   bind = ALT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"next"}'
-//   bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.luwojtaszek.alt-tab '{"dir":"prev"}'
+//   bind = ALT, Tab, exec, omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{"dir":"next"}'
+//   bind = ALT SHIFT, Tab, exec, omarchy-shell shell summon io.github.pouriaalmassi.alt-tab '{"dir":"prev"}'
 // Repeated summons cycle the selection; releasing Alt focuses the selected
 // window, Q closes it. Payload options: dir ("next"/"prev"), variant ("two-line"/"bare").
 //
@@ -35,7 +35,7 @@ Item {
   property var service: null // the host hands over this plugin's Service.qml instance
   property bool opened: false
 
-  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "io.github.luwojtaszek.alt-tab"
+  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "io.github.pouriaalmassi.alt-tab"
 
   // ── Bounds ─────────────────────────────────────────────────────────
   readonly property int maxWindows: 256 // windows kept from the compositor's model, MRU first

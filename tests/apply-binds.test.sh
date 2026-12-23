@@ -18,7 +18,7 @@ export FAKE_STATUS="$work/status.json" FAKE_BINDS="$work/binds.json"
 export FAKE_BINDS_DELAY=0
 
 settings="$HOME/.config/omarchy/alt-tab.json"
-summon="omarchy-shell shell summon io.github.luwojtaszek.alt-tab"
+summon="omarchy-shell shell summon io.github.pouriaalmassi.alt-tab"
 
 # hyprctl: one line per call, arguments tab-separated (no real argument
 # ever holds a tab); answers the two read-only queries from fixture files.

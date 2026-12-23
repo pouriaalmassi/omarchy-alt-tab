@@ -39,7 +39,7 @@ export LC_ALL=C # byte semantics for ${#x}, [[ =~ ]] and ${x^^}
 
 : "${HOME:?HOME is not set}"
 readonly SETTINGS="$HOME/.config/omarchy/alt-tab.json"
-readonly PLUGIN_ID="io.github.luwojtaszek.alt-tab"
+readonly PLUGIN_ID="io.github.pouriaalmassi.alt-tab"
 readonly SUMMON="omarchy-shell shell summon $PLUGIN_ID"
 readonly TAG="alt-tab-binds"
 
