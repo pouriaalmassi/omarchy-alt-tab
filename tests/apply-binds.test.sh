@@ -137,6 +137,31 @@ assert_eq "autoBinds false: exit 0" 0 "$rc"
 assert_eq "autoBinds false: no calls" "" "$(mutations)"
 assert_contains "autoBinds false: journal" "$(journal)" "autoBinds is false"
 
+# ── icon size ───────────────────────────────────────────────────────
+run_script "$lua_status" "$binds_none" '{"iconSize": 49}'
+assert_eq "iconSize: exit 0" 0 "$rc"
+assert_eq "iconSize: in the payload of a default bind" \
+  "$(lua_bind "ALT + TAB" "Alt-Tab Switcher: next" '{"dir":"next","iconSize":49}')" "$(mutations | head -1)"
+assert_eq "iconSize: in all six defaults" 6 "$(mutations | grep -c '"iconSize":49}')"
+
+run_script "$lua_status" "$binds_foreign_alt_tab" '{"iconSize": 49}'
+assert_eq "iconSize: does not take over a foreign bind" 5 "$(mutations | grep -c 'o.bind(')"
+
+run_script "$classic_status" "$binds_none" '{"modifier": "SUPER", "iconSize": 256}'
+assert_eq "iconSize: together with modifier, classic syntax" \
+  "$(classic_bind "SUPER,TAB" "Alt-Tab Switcher: next" '{"dir":"next","modifier":"super","iconSize":256}')" \
+  "$(mutations | grep 'SUPER,TAB' | tail -1)"
+
+run_script "$lua_status" "$binds_none" '{"iconSize": 49.0, "binds": [
+  {"combo": "SUPER + TAB"},
+  {"combo": "SUPER + F1", "payload": {"mode": "sameworkspace", "variant": "two-line", "modifier": "super", "hold": false, "iconSize": 24}}
+]}'
+expected=$(
+  lua_bind "SUPER + TAB" "Alt-Tab Switcher: SUPER + TAB" '{"dir":"next","iconSize":49}'
+  lua_bind "SUPER + F1" "Alt-Tab Switcher: SUPER + F1" '{"dir":"next","mode":"sameworkspace","variant":"two-line","modifier":"super","hold":false,"iconSize":24}'
+)
+assert_eq "iconSize: reaches custom binds, whose own value wins" "$expected" "$(mutations)"
+
 # ── custom binds ────────────────────────────────────────────────────
 run_script "$lua_status" "$binds_none" '{"binds": [
   {"combo": "super+shift+tab", "payload": {"dir": "prev", "modifier": "super"}, "description": "Window picker (back)"},
@@ -205,6 +230,16 @@ rejects=(
   '{"binds":"SUPER + TAB"}'
   '{"modifier":"CTRL"}'
   '{"modifier":["SUPER"]}'
+  '{"iconSize":23}'
+  '{"iconSize":257}'
+  '{"iconSize":49.5}'
+  '{"iconSize":-49}'
+  '{"iconSize":1e999}'
+  '{"iconSize":"49"}'
+  '{"iconSize":null}'
+  '{"iconSize":[49]}'
+  '{"binds":[{"combo":"SUPER + TAB","payload":{"iconSize":0}}]}'
+  '{"binds":[{"combo":"SUPER + TAB","payload":{"iconSize":"49]]"}}]}'
   '{"autoBinds":"false"}'
   '{"autobinds":false}'
   '[]'

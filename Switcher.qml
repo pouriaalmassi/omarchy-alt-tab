@@ -54,12 +54,19 @@ Item {
   property string modifier: "alt"     // key whose release commits: "alt", "super"
                                       // or "none" (picker: Enter/Escape only)
 
+  property int iconSize: WindowModel.DEFAULT_ICON_SIZE // largest icon in the strip, px
+
   // ── Strip geometry ─────────────────────────────────────────────────
   // Like macOS, tiles shrink to keep every window on one line, down to
-  // minTile; past that the strip pages.
+  // minTile; past that the strip pages. The selection plate is the tile less
+  // 8px and the icon 76% of the plate, so iconSize sets the largest tile; a
+  // tile never gets narrower than minTile, to leave room for the app name.
   readonly property bool strip: variant === "two-line"
-  readonly property int maxTile: 136
   readonly property int minTile: 84
+  readonly property int maxTile: Math.max(minTile, Math.round(iconSize / 0.76) + 8)
+  // 360 at the default size; smaller icons get a narrower card.
+  readonly property int minCardWidth: Math.max(200,
+    Math.min(360, Math.round(360 * iconSize / WindowModel.DEFAULT_ICON_SIZE)))
   readonly property int stripPadding: 16
   readonly property int stripSpace: Math.max(minTile,
     Math.floor((panel.screen ? panel.screen.width : 1280) * 0.92) - 2 * stripPadding)
@@ -120,6 +127,7 @@ Item {
       // through alt-tab.json's "modifier").
       modifier = (payload.modifier === "super" || payload.modifier === "none")
         ? payload.modifier : "alt"
+      iconSize = WindowModel.iconSizeFrom(payload.iconSize)
       revealed = false
       selectedIndex = 0
       viewStart = 0
@@ -401,7 +409,7 @@ Item {
       id: card
       visible: root.revealed
       readonly property int cardWidth: root.strip
-        ? Math.min(Math.max(360, root.stripTiles * root.tileSize + 2 * root.stripPadding),
+        ? Math.min(Math.max(root.minCardWidth, root.stripTiles * root.tileSize + 2 * root.stripPadding),
                    root.stripSpace + 2 * root.stripPadding)
         : 560
       width: cardWidth
@@ -535,7 +543,7 @@ Item {
 
                   IconImage {
                     anchors.centerIn: parent
-                    implicitSize: Math.round(plate.width * 0.76)
+                    implicitSize: Math.min(root.iconSize, Math.round(plate.width * 0.76))
                     source: root.iconFor(tile.modelData.class)
                   }
 
