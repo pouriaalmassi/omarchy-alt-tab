@@ -7,6 +7,7 @@
 # Settings live in ~/.config/omarchy/alt-tab.json (README, "Keybindings"):
 #   {"autoBinds": false}            -> register nothing, ever
 #   {"modifier": "SUPER"}           -> the default set on SUPER instead of ALT
+#   {"iconSize": 49}                -> largest icon, in every bind's payload
 #   {"binds": [ {"combo": "...", "payload": {...}, "description": "..."} ]}
 #                                   -> replace the defaults entirely
 #
@@ -31,7 +32,8 @@
 #     are interpolated into Lua source, the classic bind grammar and the
 #     shell command the bind executes. No quote, backslash, bracket, comma,
 #     newline or shell metacharacter can get there. The payload is
-#     regenerated from validated enum values, never copied from the file.
+#     regenerated from validated enum values and one range-checked whole
+#     number, never copied from the file.
 #   * Every subprocess runs under a deadline and its output is size-capped;
 #     Service.qml wraps the whole script in a process-group deadline too.
 set -euo pipefail
@@ -53,7 +55,7 @@ readonly DEADLINE=5               # seconds, per subprocess
 # sinks stay safe even if the schema is edited carelessly one day.
 readonly RE_COMBO='^[A-Za-z0-9_:]{1,32}( \+ [A-Za-z0-9_:]{1,32}){0,5}$'
 readonly RE_DESC='^[A-Za-z0-9][A-Za-z0-9 ._:/()+-]{0,63}$'
-readonly RE_PAYLOAD='^[{][a-z",:-]{1,160}[}]$'
+readonly RE_PAYLOAD='^[{][A-Za-z0-9",:-]{1,160}[}]$'
 
 # Stock Omarchy binds that a default combo may replace.
 readonly STOCK_JSON='["Focus on next window","Focus on previous window","Reveal active window on top","Focus on next monitor","Focus on previous monitor"]'
@@ -103,10 +105,11 @@ open_settings() {
 # array of the JSON values it holds) and emits the plan as TSV rows:
 #   setting <TAB> autoBinds <TAB> true|false
 #   setting <TAB> modifier  <TAB> ALT|SUPER
+#   setting <TAB> iconSize  <TAB> 24..256 (only when set)
 #   bind    <TAB> combo     <TAB> description <TAB> payload
 # Every emitted string is either drawn from a fixed vocabulary or has
 # matched the same allowlist as RE_COMBO / RE_DESC above; the payload is
-# rebuilt from validated enum values.
+# rebuilt from validated enum values and a range-checked iconSize.
 read -r -d '' SCHEMA <<'JQ' || true
 def fail(msg): error(msg);
 
@@ -143,16 +146,23 @@ def description($combo):
 def enum($name; $allowed):
   if IN($allowed[]) then . else fail("payload." + $name + " must be one of " + ($allowed | join(", "))) end;
 
-def payload:
+def icon_size($name):
+  if type == "number" and . == floor and . >= 24 and . <= 256 then floor
+  else fail($name + " must be a whole number from 24 to 256") end;
+
+# $size is the top-level iconSize or null; a bind's own iconSize wins.
+def payload($size):
   if . == null then {} else . end
   | if type != "object" then fail("payload must be an object") else . end
-  | (keys - ["dir", "hold", "mode", "modifier", "variant"]) as $unknown
+  | (keys - ["dir", "hold", "iconSize", "mode", "modifier", "variant"]) as $unknown
   | if ($unknown | length) > 0 then fail("unknown payload key \"\($unknown[0])\"") else . end
   | { dir: (if has("dir") then .dir else "next" end) }
     + (if has("mode") then { mode: .mode } else {} end)
     + (if has("variant") then { variant: .variant } else {} end)
     + (if has("modifier") then { modifier: .modifier } else {} end)
     + (if has("hold") then { hold: .hold } else {} end)
+    + (if has("iconSize") then { iconSize: (.iconSize | icon_size("payload.iconSize")) }
+       elif $size != null then { iconSize: $size } else {} end)
   | .dir |= enum("dir"; ["next", "prev"])
   | if has("mode") then .mode |= enum("mode"; ["all", "sameclass", "sameworkspace"]) else . end
   | if has("variant") then .variant |= enum("variant"; ["two-line", "bare"]) else . end
@@ -162,20 +172,22 @@ def payload:
 
 if length != 1 then fail("the file must hold exactly one JSON object") else .[0] end
 | if type != "object" then fail("the top level must be a JSON object") else . end
-| (keys - ["autoBinds", "binds", "modifier"]) as $unknown
+| (keys - ["autoBinds", "binds", "iconSize", "modifier"]) as $unknown
 | if ($unknown | length) > 0 then fail("unknown key \"\($unknown[0])\"") else . end
 | (if has("autoBinds") then (.autoBinds | if type == "boolean" then . else fail("autoBinds must be true or false") end) else true end) as $auto
 | (if has("modifier") then (.modifier | if type == "string" and (ascii_upcase | IN("ALT", "SUPER")) then ascii_upcase else fail("modifier must be ALT or SUPER") end) else "ALT" end) as $modifier
+| (if has("iconSize") then (.iconSize | icon_size("iconSize")) else null end) as $size
 | (if has("binds") then (.binds | if type == "array" then . else fail("binds must be an array") end) else [] end) as $binds
 | if ($binds | length) > 32 then fail("at most 32 binds") else . end
 | [ ["setting", "autoBinds", ($auto | tostring)], ["setting", "modifier", $modifier] ]
+  + (if $size != null then [ ["setting", "iconSize", ($size | tostring)] ] else [] end)
   + [ $binds[]
       | if type != "object" then fail("each bind must be an object") else . end
       | (keys - ["combo", "description", "payload"]) as $unknown
       | if ($unknown | length) > 0 then fail("unknown bind key \"\($unknown[0])\"") else . end
       | if (has("combo") | not) then fail("a bind needs a combo") else . end
       | (.combo | combo) as $combo
-      | ["bind", $combo, (.description | description($combo)), (.payload | payload)] ]
+      | ["bind", $combo, (.description | description($combo)), (.payload | payload($size))] ]
 | ([ .[] | select(.[0] == "bind") | .[1] | ascii_upcase ] | if (unique | length) != length then fail("a combo is listed twice") else . end) as $combos
 | .[] | @tsv
 JQ
@@ -255,7 +267,7 @@ register() { # $1=bind|takeover $2=combo $3=description $4=payload
 main() {
   command -v jq >/dev/null 2>&1 || die "jq is not installed"
 
-  local auto=true modifier=ALT custom=() content plan kind a b c
+  local auto=true modifier=ALT icon_size="" custom=() content plan kind a b c
   if open_settings; then
     content=$(head -c "$SETTINGS_MAX_BYTES" <&"$settings_fd")
     exec {settings_fd}<&-
@@ -267,6 +279,7 @@ main() {
           case $a in
             autoBinds) auto=$b ;;
             modifier) modifier=$b ;;
+            iconSize) icon_size=$b ;;
             *) die "internal error: unexpected setting row" ;;
           esac ;;
         bind) custom+=("$a"$'\t'"$b"$'\t'"$c") ;;
@@ -307,6 +320,7 @@ main() {
       extra=',"modifier":"super"'
       force=1
     fi
+    if [[ -n $icon_size ]]; then extra+=",\"iconSize\":$icon_size"; fi
     rows=(
       "$modifier + TAB"$'\t'"Alt-Tab Switcher: next"$'\t'"{\"dir\":\"next\"$extra}"
       "$modifier + SHIFT + TAB"$'\t'"Alt-Tab Switcher: prev"$'\t'"{\"dir\":\"prev\"$extra}"

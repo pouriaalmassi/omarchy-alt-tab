@@ -4,6 +4,19 @@
 
 var ADDRESS = /^[0-9a-f]{1,16}$/;
 
+// Largest icon in the strip, in pixels. Keep the range in sync with the
+// schema in apply-binds.sh.
+var DEFAULT_ICON_SIZE = 97;
+var MIN_ICON_SIZE = 24;
+var MAX_ICON_SIZE = 256;
+
+// The payload's iconSize, or the default for anything but a whole number in
+// range.
+function iconSizeFrom(value) {
+  return typeof value === "number" && Math.floor(value) === value
+    && value >= MIN_ICON_SIZE && value <= MAX_ICON_SIZE ? value : DEFAULT_ICON_SIZE;
+}
+
 function isAddress(value) {
   return typeof value === "string" && ADDRESS.test(value);
 }
@@ -95,6 +108,7 @@ function forget(history, address) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     isAddress: isAddress, clip: clip, rowFor: rowFor, byRecency: byRecency,
-    collect: collect, noteFocus: noteFocus, forget: forget
+    collect: collect, noteFocus: noteFocus, forget: forget,
+    iconSizeFrom: iconSizeFrom, DEFAULT_ICON_SIZE: DEFAULT_ICON_SIZE
   };
 }

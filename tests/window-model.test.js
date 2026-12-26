@@ -151,4 +151,10 @@ test("forget removes an address and ignores unknown or malformed ones", () => {
   assert.strictEqual(M.forget(h, ""), h);
 });
 
+test("iconSizeFrom accepts whole numbers in range and falls back otherwise", () => {
+  for (const size of [24, 49, 97, 256]) assert.strictEqual(M.iconSizeFrom(size), size);
+  for (const bad of [undefined, null, "49", 23, 257, 49.5, NaN, Infinity, [49], {}, true])
+    assert.strictEqual(M.iconSizeFrom(bad), M.DEFAULT_ICON_SIZE);
+});
+
 if (!process.exitCode) console.log(passed + " window-model tests passed");

@@ -100,6 +100,18 @@ turns this into a real `Cmd+Tab`. The swap needs no further configuration
 here: the switcher only ever sees logical keys, which is what the swap
 already gives it.
 
+**Icon size** — the largest icon in the strip, in pixels: a whole number
+from 24 to 256, 97 by default. Icons still shrink from there to keep every
+window on one line:
+
+```json
+{ "iconSize": 49 }
+```
+
+It travels in the payload of the binds the service registers, so run
+`hyprctl reload` after changing it. A bind can set its own `iconSize` in its
+payload; binds you make by hand in your Hyprland config have to.
+
 **Your own combos** — replaces the defaults entirely. Each entry takes a
 `combo`, an optional `payload` (same keys as the summon payload below)
 and an optional `description`:
@@ -219,6 +231,7 @@ Options are passed in the summon payload:
 | `variant` | `two-line`, `bare` | `two-line` | visual style |
 | `mode` | `all`, `sameclass`, `sameworkspace` | `all` | which windows to list |
 | `modifier` | `alt`, `super`, `none` | `alt` | which key's release commits; `none` = picker, Enter/Escape only |
+| `iconSize` | `24` to `256` | `97` | largest icon in the strip, in pixels; locked in by the summon that opens the switcher |
 | `hold` | `true`, `false` | `false` | stay open regardless of the Alt state (screenshots, demos, debugging) |
 
 `sameclass` lists only windows of the active window's app — bind it to
@@ -300,7 +313,7 @@ What the plugin treats as untrusted, and what it does about it:
   description, summon payload — are matched against an allowlist again at
   the point of interpolation into Lua source, the classic bind grammar and
   the command the bind executes; the payload is rebuilt from validated enum
-  values rather than copied. No quote, backslash, bracket, comma, newline,
+  values and one range-checked number rather than copied. No quote, backslash, bracket, comma, newline,
   `$` or other shell metacharacter can get through.
 - **Subprocesses** run only from the keybinding service, always with an
   argv array (never a shell string built from data), each under `timeout`
